@@ -22,6 +22,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -110,6 +114,7 @@ fun DocScreen(vm: DocsViewModel, id: String, camera: () -> Unit, crop: () -> Uni
     val docs by vm.docs.collectAsState()
     val doc = docs.firstOrNull { it.id == id }
     var renaming by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<String?>(null) }
     val cr = LocalContext.current.contentResolver
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> vm.import(u, cr, crop) } }
@@ -130,13 +135,18 @@ fun DocScreen(vm: DocsViewModel, id: String, camera: () -> Unit, crop: () -> Uni
     Scaffold(
         topBar = {
             TopAppBar(
-                { Text(doc.name) },
+                { Text(doc.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { TextButton(back) { Text("Retour") } },
                 actions = {
-                    TextButton({ exportDialog = true }, enabled = doc.pages.isNotEmpty() && progress == null) { Text("Exporter en PDF") }
-                    TextButton(signatures) { Text("Signatures") }
-                    TextButton({ renaming = true }) { Text("Renommer") }
-                    TextButton({ vm.io { vm.repo.trash(id) }; back() }) { Text("Corbeille") }
+                    TextButton({ exportDialog = true }, enabled = doc.pages.isNotEmpty() && progress == null) { Text("PDF") }
+                    Box {
+                        TextButton({ menu = true }) { Text("⋮") }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem({ Text("Signatures") }, { menu = false; signatures() })
+                            DropdownMenuItem({ Text("Renommer") }, { menu = false; renaming = true })
+                            DropdownMenuItem({ Text("Corbeille") }, { menu = false; vm.io { vm.repo.trash(id) }; back() })
+                        }
+                    }
                 },
             )
         },
@@ -245,9 +255,10 @@ fun PageGrid(vm: DocsViewModel, doc: Doc, modifier: Modifier, onSign: (String) -
                     },
             ) {
                 Thumb(vm.repo.pageFile(doc.id, p), Modifier.fillMaxSize())
-                Text("${i + 1}", Modifier.align(Alignment.BottomStart).padding(4.dp))
-                TextButton({ onDelete(p) }, Modifier.align(Alignment.TopEnd)) { Text("X") }
-                TextButton({ onSign(p) }, Modifier.align(Alignment.BottomEnd)) { Text("Signer") }
+                val chip = Modifier.padding(4.dp).background(Color(0xFFEADDFF).copy(alpha = 0.92f), RoundedCornerShape(8.dp)) // fond teinté : lisible même sur une page blanche
+                Text("${i + 1}", Modifier.align(Alignment.BottomStart).then(chip).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.Black)
+                TextButton({ onDelete(p) }, Modifier.align(Alignment.TopEnd).then(chip)) { Text("X") }
+                TextButton({ onSign(p) }, Modifier.align(Alignment.BottomEnd).then(chip)) { Text("Signer") }
             }
         }
     }

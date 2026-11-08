@@ -1,3 +1,7 @@
 <resources>
-    <style name="Theme.DocScan" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.DocScan" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- fond clair : icônes de la barre d'état et de navigation sombres (sinon invisibles en plein écran) -->
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
 </resources>

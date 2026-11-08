@@ -1,0 +1,21 @@
+DocScan
+Licensed under Apache-2.0 (see LICENSE).
+
+Third-party model weights
+-------------------------
+app/src/main/assets/docquad/docquadnet256_trained_opset17.ort
+  DocQuadNet-256 document corner detector, from MakeACopy.
+  Copyright (C) 2026 Christian Kierdorf
+  License: Apache-2.0 (as stated in the MakeACopy NOTICE, section 12).
+  Source: MakeACopy (de.schliweb.makeacopy)
+  SHA-256: f0f2f52d7d79ff02d346c8f9d0c9e903407366aeea1747cdcff160c401e3e72a
+
+  Licence uncertainty: according to the MakeACopy NOTICE the weights were
+  trained from scratch on UVDoc (MIT), SmartDoc 2015 (CC BY 4.0), CORD
+  (CC BY 4.0), the author's own photos, and the DTD texture dataset (used only
+  for background augmentation), which has no explicit licence. No dataset image
+  is redistributed, so the risk is considered low, but it has not been verified
+  legally. Ask the author for written confirmation before publication.
+
+ONNX Runtime (com.microsoft.onnxruntime:onnxruntime-android) is MIT licensed,
+Copyright (c) Microsoft Corporation.

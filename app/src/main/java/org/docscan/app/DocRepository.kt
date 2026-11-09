@@ -98,6 +98,8 @@ class DocRepository(private val root: File) {
         move(o, pageFile(id, page)); return true
     }
 
+    fun reversePages(id: String) = update(id) { it.copy(pages = it.pages.reversed()) }
+
     fun movePage(id: String, from: Int, to: Int) = update(id) { d ->
         d.copy(pages = d.pages.toMutableList().apply { add(to, removeAt(from)) })
     }

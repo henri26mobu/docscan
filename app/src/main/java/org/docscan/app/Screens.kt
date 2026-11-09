@@ -38,10 +38,10 @@ import org.docscan.app.pdf.WmMode
 import java.io.File
 
 @Composable
-fun Thumb(file: File, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop) {
+fun Thumb(file: File, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, sample: Int = 4) {
     val bmp by produceState<Bitmap?>(null, file) {
         value = withContext(Dispatchers.IO) {
-            val o = BitmapFactory.Options().apply { inSampleSize = 4 }
+            val o = BitmapFactory.Options().apply { inSampleSize = sample }
             runCatching { BitmapFactory.decodeFile(file.path, o) }.getOrNull()
         }
     }
@@ -116,6 +116,7 @@ fun DocScreen(vm: DocsViewModel, id: String, camera: () -> Unit, crop: () -> Uni
     var renaming by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<String?>(null) }
+    var viewing by remember { mutableStateOf<Int?>(null) }
     val cr = LocalContext.current.contentResolver
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> vm.import(u, cr, crop) } }
     var exportDialog by remember { mutableStateOf(false) }
@@ -143,6 +144,7 @@ fun DocScreen(vm: DocsViewModel, id: String, camera: () -> Unit, crop: () -> Uni
                         TextButton({ menu = true }) { Text("⋮") }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem({ Text("Signatures") }, { menu = false; signatures() })
+                            DropdownMenuItem({ Text("Inverser l'ordre des pages") }, { menu = false; vm.io { vm.repo.reversePages(id) } })
                             DropdownMenuItem({ Text("Renommer") }, { menu = false; renaming = true })
                             DropdownMenuItem({ Text("Corbeille") }, { menu = false; vm.io { vm.repo.trash(id) }; back() })
                         }
@@ -157,8 +159,9 @@ fun DocScreen(vm: DocsViewModel, id: String, camera: () -> Unit, crop: () -> Uni
             }
         },
     ) { pad ->
-        PageGrid(vm, doc, Modifier.padding(pad), sign) { deleting = it }
+        PageGrid(vm, doc, Modifier.padding(pad), sign, { viewing = it }) { deleting = it }
     }
+    viewing?.let { PageViewer(vm, doc, it) { viewing = null } }
     if (exportDialog) AlertDialog(
         onDismissRequest = { exportDialog = false },
         title = { Text("Exporter en PDF") },
@@ -212,7 +215,7 @@ fun DocScreen(vm: DocsViewModel, id: String, camera: () -> Unit, crop: () -> Uni
 
 /** Long-press a page then drag over another one to move it there. */
 @Composable
-fun PageGrid(vm: DocsViewModel, doc: Doc, modifier: Modifier, onSign: (String) -> Unit, onDelete: (String) -> Unit) {
+fun PageGrid(vm: DocsViewModel, doc: Doc, modifier: Modifier, onSign: (String) -> Unit, onView: (Int) -> Unit, onDelete: (String) -> Unit) {
     val state = rememberLazyGridState()
     var dragged by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
@@ -224,7 +227,7 @@ fun PageGrid(vm: DocsViewModel, doc: Doc, modifier: Modifier, onSign: (String) -
         itemsIndexed(pages, key = { _, p -> p }) { i, p ->
             val isDragged = dragged == p
             Box(
-                Modifier.aspectRatio(0.75f)
+                Modifier.aspectRatio(0.75f).clickable { onView(i) }
                     .graphicsLayer {
                         if (isDragged) { translationX = dragOffset.x; translationY = dragOffset.y; alpha = 0.7f }
                     }
@@ -260,6 +263,29 @@ fun PageGrid(vm: DocsViewModel, doc: Doc, modifier: Modifier, onSign: (String) -
                 TextButton({ onDelete(p) }, Modifier.align(Alignment.TopEnd).then(chip)) { Text("X") }
                 TextButton({ onSign(p) }, Modifier.align(Alignment.BottomEnd).then(chip)) { Text("Signer") }
             }
+        }
+    }
+}
+
+/** Full-screen swipeable view of the pages; the buttons move the current page one slot. */
+@Composable
+fun PageViewer(vm: DocsViewModel, doc: Doc, start: Int, close: () -> Unit) {
+    val pager = androidx.compose.foundation.pager.rememberPagerState(start) { doc.pages.size }
+    var follow by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(doc.pages) { follow?.let { f -> doc.pages.indexOf(f).takeIf { it >= 0 }?.let { pager.scrollToPage(it) } }; follow = null }
+    androidx.compose.ui.window.Dialog(close, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize()) { i ->
+                doc.pages.getOrNull(i)?.let { Thumb(vm.repo.pageFile(doc.id, it), Modifier.fillMaxSize(), ContentScale.Fit, 2) }
+            }
+            val cur = pager.currentPage
+            fun move(to: Int) { follow = doc.pages[cur]; vm.io { vm.repo.movePage(doc.id, cur, to) } }
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Button({ move(cur - 1) }, enabled = cur > 0) { Text("◀ Avant") }
+                Text("${cur + 1} / ${doc.pages.size}", color = Color.White)
+                Button({ move(cur + 1) }, enabled = cur < doc.pages.size - 1) { Text("Après ▶") }
+            }
+            TextButton(close, Modifier.align(Alignment.TopEnd).padding(8.dp)) { Text("Fermer") }
         }
     }
 }

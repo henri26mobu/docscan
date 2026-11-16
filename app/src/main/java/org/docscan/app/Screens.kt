@@ -1,5 +1,6 @@
 package org.docscan.app
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -119,7 +120,9 @@ fun DocScreen(vm: DocsViewModel, id: String, camera: () -> Unit, crop: () -> Uni
     var viewing by remember { mutableStateOf<Int?>(null) }
     val cr = LocalContext.current.contentResolver
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> vm.import(u, cr, crop) } }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var exportDialog by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
     var withOcr by remember { mutableStateOf(true) }
     var wmOn by remember { mutableStateOf(false) }
     var wmText by remember { mutableStateOf("COPIE") }
@@ -139,10 +142,11 @@ fun DocScreen(vm: DocsViewModel, id: String, camera: () -> Unit, crop: () -> Uni
                 { Text(doc.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { TextButton(back) { Text("Retour") } },
                 actions = {
-                    TextButton({ exportDialog = true }, enabled = doc.pages.isNotEmpty() && progress == null) { Text("PDF") }
+                    TextButton({ sharing = false; exportDialog = true }, enabled = doc.pages.isNotEmpty() && progress == null) { Text("PDF") }
                     Box {
                         TextButton({ menu = true }) { Text("⋮") }
                         DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem({ Text("Partager") }, { menu = false; sharing = true; withOcr = false; wmOn = false; exportDialog = true })
                             DropdownMenuItem({ Text("Signatures") }, { menu = false; signatures() })
                             DropdownMenuItem({ Text("Inverser l'ordre des pages") }, { menu = false; vm.io { vm.repo.reversePages(id) } })
                             DropdownMenuItem({ Text("Renommer") }, { menu = false; renaming = true })
@@ -164,7 +168,7 @@ fun DocScreen(vm: DocsViewModel, id: String, camera: () -> Unit, crop: () -> Uni
     viewing?.let { PageViewer(vm, doc, it) { viewing = null } }
     if (exportDialog) AlertDialog(
         onDismissRequest = { exportDialog = false },
-        title = { Text("Exporter en PDF") },
+        title = { Text(if (sharing) "Partager en PDF" else "Exporter en PDF") },
         text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,7 +191,16 @@ fun DocScreen(vm: DocsViewModel, id: String, camera: () -> Unit, crop: () -> Uni
                 }
             }
         },
-        confirmButton = { TextButton({ exportDialog = false; saver.launch("${doc.name}.pdf") }) { Text("Exporter") } },
+        confirmButton = {
+            TextButton({
+                exportDialog = false
+                val wm = if (wmOn && wmText.isNotBlank()) WatermarkSpec(wmText, wmSize, wmAlpha, wmMode) else null
+                if (sharing) vm.sharePdf(id, doc.name, withOcr, wm) { u ->
+                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/pdf")
+                        .putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
+                } else saver.launch("${doc.name}.pdf")
+            }) { Text(if (sharing) "Partager" else "Exporter") }
+        },
         dismissButton = { TextButton({ exportDialog = false }) { Text("Annuler") } },
     )
     progress?.let { (d, t) ->

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.docscan.app.pdf.WatermarkSpec
 
 class DocsViewModel(app: Application) : AndroidViewModel(app) {
@@ -48,6 +49,24 @@ class DocsViewModel(app: Application) : AndroidViewModel(app) {
     /** null = idle, else (pagesDone, total). */
     val exporting = MutableStateFlow<Pair<Int, Int>?>(null)
     val exportMessage = MutableStateFlow<String?>(null)
+
+    /** Exports to a cache file and hands its FileProvider uri to [onReady] (main thread) for sharing. */
+    fun sharePdf(id: String, name: String, ocr: Boolean, wm: WatermarkSpec?, onReady: (Uri) -> Unit) {
+        if (exporting.value != null) return
+        exporting.value = 0 to 1
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val app = getApplication<Application>()
+                val dir = java.io.File(app.cacheDir, "share").apply { deleteRecursively(); mkdirs() }
+                val f = java.io.File(dir, name.replace(Regex("[^\\w .-]"), "_") + ".pdf")
+                val files = repo.get(id).pages.map { repo.pageFile(id, it) }
+                f.outputStream().buffered().use { org.docscan.app.pdf.exportPdf(app, files, ocr, wm, it) { d, t -> exporting.value = d to t } }
+                val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.files", f)
+                withContext(Dispatchers.Main) { onReady(uri) }
+            } catch (e: Throwable) { exportMessage.value = "Échec du partage : ${e.message}" }
+            exporting.value = null
+        }
+    }
 
     fun exportPdf(id: String, ocr: Boolean, wm: WatermarkSpec?, uri: Uri) {
         if (exporting.value != null) return
